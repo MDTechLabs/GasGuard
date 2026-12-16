@@ -1,0 +1,89 @@
+{
+  "cli": {
+    "toolVersion": "1.0.0",
+    "matches": [
+      {
+        "ruleId": "GG001",
+        "ruleName": "cached-array-length",
+        "message": "Cache array length outside the loop",
+        "file": "contracts/Token.sol",
+        "line": 12,
+        "column": 5,
+        "severity": "medium"
+      }
+    ],
+    "sarif": {
+      "version": "2.1.0",
+      "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json",
+      "runs": [
+        {
+          "tool": {
+            "driver": {
+              "name": "GasGuard",
+              "informationUri": "https://github.com/MDTechLabs/GasGuard",
+              "version": "1.0.0",
+              "rules": [
+                {
+                  "id": "GG001",
+                  "name": "cached-array-length",
+                  "shortDescription": {
+                    "text": "cached-array-length"
+                  }
+                }
+              ]
+            }
+          },
+          "results": [
+            {
+              "ruleId": "GG001",
+              "level": "warning",
+              "message": {
+                "text": "Cache array length outside the loop"
+              },
+              "locations": [
+                {
+                  "physicalLocation": {
+                    "artifactLocation": {
+                      "uri": "contracts/Token.sol"
+                    },
+                    "region": {
+                      "startLine": 12,
+                      "startColumn": 5
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "api": {
+    "csvColumns": [
+      "id",
+      "organizationId",
+      "repositoryId",
+      "analysisJobId",
+      "title",
+      "description",
+      "severity",
+      "status",
+      "ruleId",
+      "filePath",
+      "line",
+      "assignedTo",
+      "createdAt",
+      "updatedAt"
+    ],
+    "cursor": {
+      "encoded": "eyJ2IjoxLCJrIjoiMjAyNi0wMS0wMVQwMDowMDowMC4wMDBaIiwiaWQiOiJmaW5kaW5nLTEifQ",
+      "decoded": {
+        "v": 1,
+        "k": "2026-01-01T00:00:00.000Z",
+        "id": "finding-1"
+      }
+    },
+    "unsupportedCursor": "eyJ2IjoyLCJrIjoiMjAyNi0wMS0wMVQwMDowMDowMC4wMDBaIiwiaWQiOiJmaW5kaW5nLTEifQ"
+  }
+}
