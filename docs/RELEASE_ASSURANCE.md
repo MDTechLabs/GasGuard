@@ -28,3 +28,9 @@ SARIF output, finding CSV columns and version 1 pagination cursors must match
 
 Every worker completion order must normalize to the same bytes, in the order
 recorded in `fixtures/worker-findings.json`.
+
+### Analyzer plugin contract
+
+The plugin state machine must match `fixtures/plugin-contract-v1.json`, and
+plugins written against it must keep working. A breaking change needs a new
+contract fixture and a release note for plugin authors.
