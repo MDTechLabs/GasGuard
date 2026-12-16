@@ -291,3 +291,10 @@ npx jest apps/api/src/rule-pack-rollout          # unit + integration
 npx jest apps/api/src/rule-pack-rollout/rule-pack-rollout.integration.spec.ts
 npx eslint apps/api/src/rule-pack-rollout
 ```
+
+## Release gate for new packs
+
+Every new detector pack or version adds its plan to `rules/rollout-plans/<pack>.json`.
+`scripts/check-rollout-plans.mjs` fails the Rollout Release Gates workflow when a plan starts above
+10%, skips the gate or turns auto rollback off. The pack's author owns the plan, and a failing plan
+blocks the release.

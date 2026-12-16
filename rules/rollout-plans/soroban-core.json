@@ -1,0 +1,6 @@
+{
+  "packId": "soroban-core",
+  "candidateVersion": "1.0.0",
+  "stages": [1, 10, 50, 100],
+  "gate": { "minSamples": 20, "maxFailureRatio": 0.05, "autoRollback": true }
+}
