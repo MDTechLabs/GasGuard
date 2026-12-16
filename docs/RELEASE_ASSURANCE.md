@@ -34,3 +34,10 @@ recorded in `fixtures/worker-findings.json`.
 The plugin state machine must match `fixtures/plugin-contract-v1.json`, and
 plugins written against it must keep working. A breaking change needs a new
 contract fixture and a release note for plugin authors.
+
+### Rule-pack rollback against finding baselines
+
+After a rollback the tenant must get the baseline version again, and its finding
+fingerprints must equal those in `fixtures/rule-pack-baseline.json`. The fixture
+stands in for the analyzer, so this checks version selection and comparison, not
+rule behaviour.
