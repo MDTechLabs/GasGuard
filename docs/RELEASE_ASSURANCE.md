@@ -23,3 +23,8 @@ Run locally: `pnpm exec jest tests/release-assurance --ci`
 
 SARIF output, finding CSV columns and version 1 pagination cursors must match
 `fixtures/consumer-contract.json`.
+
+### Deterministic finding order
+
+Every worker completion order must normalize to the same bytes, in the order
+recorded in `fixtures/worker-findings.json`.
