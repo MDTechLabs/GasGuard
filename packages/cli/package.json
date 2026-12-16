@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "GasGuard CLI tool for smart contract gas optimization analysis",
   "main": "dist/packages/cli/src/index.js",
+  "files": [
+    "dist"
+  ],
   "bin": {
     "gasguard": "dist/packages/cli/src/index.js"
   },
