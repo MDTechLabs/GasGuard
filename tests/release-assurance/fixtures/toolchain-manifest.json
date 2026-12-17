@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "toolchains": [
+    {
+      "name": "solc",
+      "version": "0.8.24",
+      "file": "solc-fixture.bin",
+      "sha256": "fa00be6933032be2cb0a804c98033c43f6061c9fb90f69dc7c80dfed765d658b"
+    }
+  ]
+}

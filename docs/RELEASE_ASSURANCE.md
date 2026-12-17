@@ -41,3 +41,9 @@ After a rollback the tenant must get the baseline version again, and its finding
 fingerprints must equal those in `fixtures/rule-pack-baseline.json`. The fixture
 stands in for the analyzer, so this checks version selection and comparison, not
 rule behaviour.
+
+### Signed toolchain manifest
+
+`libs/security/toolchain-manifest.ts` writes an Ed25519-signed SHA-256 manifest
+and verifies downloads against it. Do not run a toolchain that fails. The release
+owner holds the private key; it is not stored in this repository.
