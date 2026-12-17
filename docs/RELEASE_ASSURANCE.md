@@ -53,3 +53,8 @@ owner holds the private key; it is not stored in this repository.
 Every package in `pnpm-lock.yaml`, which the workflow installs with
 `--frozen-lockfile`, must have a sha512 integrity hash and no tarball or git
 source. Fix the dependency; do not edit the lockfile by hand.
+
+### Prior CLI configuration files
+
+Unversioned and version 1 files must still load, alone and through `extends`, and
+a newer `configVersion` must be refused. Add a fixture with each new version.
