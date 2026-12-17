@@ -1,0 +1,35 @@
+# Issues #1583 and #1584 - rule-pack rollout and rollback
+name: Rollout Release Gates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rollback-procedure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v2
+        with:
+          version: 10.10.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec jest apps/api/src/rule-pack-rollout --ci
+
+  rollout-plans:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test scripts/check-rollout-plans.test.mjs
+      - run: node scripts/check-rollout-plans.mjs

@@ -1,0 +1,34 @@
+# Issue #1585 - published packages must not carry fixtures or secrets
+name: Package Contents
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  package-contents:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v2
+        with:
+          version: 10.10.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: node --test scripts/check-package-contents.test.mjs
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gasguard/cli build
+      - run: node scripts/check-package-contents.mjs packages/cli package-contents.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: package-contents
+          path: package-contents.json
+          if-no-files-found: warn
