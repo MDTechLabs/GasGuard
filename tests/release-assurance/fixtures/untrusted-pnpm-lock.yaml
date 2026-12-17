@@ -1,0 +1,15 @@
+lockfileVersion: '9.0'
+
+packages:
+
+  trusted@1.0.0:
+    resolution: {integrity: sha512-AAAA}
+
+  from-tarball@1.0.0:
+    resolution: {integrity: sha512-BBBB, tarball: https://example.invalid/pkg.tgz}
+
+  weak-hash@1.0.0:
+    resolution: {integrity: sha1-CCCC}
+
+  from-git@1.0.0:
+    resolution: {type: git, repo: https://example.invalid/repo.git, commit: abc123}

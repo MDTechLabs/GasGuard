@@ -47,3 +47,9 @@ rule behaviour.
 `libs/security/toolchain-manifest.ts` writes an Ed25519-signed SHA-256 manifest
 and verifies downloads against it. Do not run a toolchain that fails. The release
 owner holds the private key; it is not stored in this repository.
+
+### Release install provenance
+
+Every package in `pnpm-lock.yaml`, which the workflow installs with
+`--frozen-lockfile`, must have a sha512 integrity hash and no tarball or git
+source. Fix the dependency; do not edit the lockfile by hand.
