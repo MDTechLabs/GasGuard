@@ -5,6 +5,8 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -33,6 +35,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run release assurance specs
+        env:
+          SECURITY_BENCHMARK_REPORT: security-benchmark-report.json
         run: >-
           pnpm exec jest tests/release-assurance --ci --runInBand
           --json --outputFile=release-assurance-results.json
@@ -52,5 +56,6 @@ jobs:
             release-assurance-results.json
             release-assurance-versions.txt
             release-assurance-checksums.txt
+            security-benchmark-report.json
           if-no-files-found: error
           retention-days: 90

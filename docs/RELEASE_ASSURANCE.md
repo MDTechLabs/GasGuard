@@ -58,3 +58,10 @@ source. Fix the dependency; do not edit the lockfile by hand.
 
 Unversioned and version 1 files must still load, alone and through `extends`, and
 a newer `configVersion` must be refused. Add a fixture with each new version.
+
+### Security benchmark report
+
+Each published release runs the labelled corpus in
+`fixtures/security-benchmark-corpus.json` and attaches
+`security-benchmark-report.json` to the evidence artifact. A missed or false
+finding blocks the release.
