@@ -1,0 +1,7 @@
+{
+  "configVersion": 2,
+  "extends": "cli-config-unversioned.json",
+  "output": {
+    "format": "sarif"
+  }
+}

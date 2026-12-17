@@ -1,0 +1,7 @@
+{
+  "configVersion": 1,
+  "includePatterns": [
+    "contracts/**/*.sol"
+  ],
+  "outputFormat": "json"
+}

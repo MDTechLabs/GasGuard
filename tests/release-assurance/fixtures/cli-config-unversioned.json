@@ -1,0 +1,12 @@
+{
+  "includePatterns": [
+    "contracts/**/*.sol"
+  ],
+  "excludePatterns": [
+    "node_modules/**"
+  ],
+  "outputFormat": "json",
+  "scan": {
+    "maxFiles": 10
+  }
+}

@@ -1,0 +1,47 @@
+[
+  {
+    "id": "nonce-never-consumed",
+    "detector": "sig-nonce-reuse",
+    "vulnerable": true,
+    "source": [
+      "contract C {",
+      "  mapping(address => uint256) public nonces;",
+      "  function exec(address to, uint256 amount, uint256 nonce, bytes memory sig) external {",
+      "    require(nonce == nonces[to], \"bad nonce\");",
+      "    bytes32 hash = keccak256(abi.encode(to, amount, nonce));",
+      "    address signer = ECDSA.recover(hash, sig);",
+      "  }",
+      "}"
+    ]
+  },
+  {
+    "id": "nonce-consumed-inline",
+    "detector": "sig-nonce-reuse",
+    "vulnerable": false,
+    "source": [
+      "contract C {",
+      "  mapping(address => uint256) public nonces;",
+      "  function exec(address to, uint256 nonce, bytes memory sig) external {",
+      "    require(nonce == nonces[to]++, \"bad nonce\");",
+      "    address signer = ECDSA.recover(keccak256(abi.encode(to, nonce)), sig);",
+      "  }",
+      "}"
+    ]
+  },
+  {
+    "id": "raw-ecrecover",
+    "detector": "unsafe-signature-recovery",
+    "vulnerable": true,
+    "source": [
+      "address signer = ecrecover(hash, v, r, s);"
+    ]
+  },
+  {
+    "id": "library-recover",
+    "detector": "unsafe-signature-recovery",
+    "vulnerable": false,
+    "source": [
+      "address signer = ECDSA.recover(hash, signature);"
+    ]
+  }
+]
