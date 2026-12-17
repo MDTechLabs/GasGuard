@@ -1,0 +1,16 @@
+{
+  "transitions": {
+    "registered": [
+      "initialized",
+      "disposed"
+    ],
+    "initialized": [
+      "ready",
+      "disposed"
+    ],
+    "ready": [
+      "disposed"
+    ],
+    "disposed": []
+  }
+}

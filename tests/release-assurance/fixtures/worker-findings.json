@@ -1,0 +1,66 @@
+{
+  "shards": [
+    [
+      {
+        "ruleId": "GG-SEND",
+        "message": "Unchecked send",
+        "severity": "high",
+        "location": {
+          "file": "contracts/b.sol",
+          "startLine": 4,
+          "endLine": 4
+        }
+      },
+      {
+        "ruleId": "GG-LOOP",
+        "message": "Cache the array length",
+        "severity": "medium",
+        "location": {
+          "file": "contracts/a.sol",
+          "startLine": 20,
+          "endLine": 20
+        }
+      }
+    ],
+    [
+      {
+        "ruleId": "GG-AUTH",
+        "message": "Missing access control",
+        "severity": "critical",
+        "location": {
+          "file": "contracts/a.sol",
+          "startLine": 7,
+          "endLine": 7
+        }
+      }
+    ],
+    [
+      {
+        "ruleId": "GG-LOOP",
+        "message": "Cache the array length",
+        "severity": "medium",
+        "location": {
+          "file": "contracts/a.sol",
+          "startLine": 20,
+          "endLine": 20
+        }
+      },
+      {
+        "ruleId": "GG-EVENT",
+        "message": "Missing event",
+        "severity": "low",
+        "location": {
+          "file": "contracts/a.sol",
+          "startLine": 7,
+          "endLine": 7
+        }
+      }
+    ]
+  ],
+  "expected": [
+    "contracts/a.sol:7:GG-AUTH",
+    "contracts/a.sol:7:GG-EVENT",
+    "contracts/a.sol:20:GG-LOOP",
+    "contracts/b.sol:4:GG-SEND"
+  ]
+}

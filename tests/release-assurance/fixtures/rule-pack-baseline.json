@@ -1,0 +1,49 @@
+{
+  "packId": "soroban-core",
+  "baselineVersion": "1.0.0",
+  "candidateVersion": "1.1.0",
+  "source": [
+    "contract Vault {",
+    "    function withdraw(uint256 amount) external {",
+    "        require(amount > 0);",
+    "        payable(msg.sender).transfer(amount);",
+    "    }",
+    "",
+    "    function sweep(address[] calldata users) external {",
+    "        for (uint256 i = 0; i < users.length; i++) {",
+    "            balances[users[i]] = 0;",
+    "        }",
+    "    }",
+    "}"
+  ],
+  "findings": {
+    "1.0.0": [
+      {
+        "ruleId": "GG-TRANSFER",
+        "location": {
+          "file": "Vault.sol",
+          "startLine": 4
+        }
+      }
+    ],
+    "1.1.0": [
+      {
+        "ruleId": "GG-TRANSFER",
+        "location": {
+          "file": "Vault.sol",
+          "startLine": 4
+        }
+      },
+      {
+        "ruleId": "GG-LOOP-LENGTH",
+        "location": {
+          "file": "Vault.sol",
+          "startLine": 8
+        }
+      }
+    ]
+  },
+  "baselineFingerprints": [
+    "7f2b42c2091dea1d81463f550a4e856f"
+  ]
+}
