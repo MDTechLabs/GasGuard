@@ -83,3 +83,30 @@ or `ANALYSIS_RESULT_RETENTION_DAYS` below current values should get the same
 review as a destructive migration, since it shortens how long data is
 recoverable. Raising them is lower risk but should be documented in the PR
 that changes the env var.
+
+## Tenant-Isolated Artifact Retention and Deletion
+
+`TenantArtifactRetentionService` (`src/storage/artifacts/tenant-artifact-retention.ts`)
+enforces tenant-isolated artifact storage under `<baseDir>/tenants/<tenantId>/`
+with bounded resource quotas, cancellation (`AbortSignal`), job-boundary
+timeouts, idempotent retries, and correlation-ID audit logging.
+
+### Configuration
+
+- `retentionDays`: Maximum age in days before an artifact is eligible for deletion.
+- `maxArtifactsPerTenant`: Maximum number of artifacts retained per tenant.
+- `maxBytesPerTenant`: Maximum total bytes retained per tenant.
+- `maxDeletionsPerRun`: Per-run deletion budget cap to bound I/O and allow safe resumable retries.
+- `timeoutMs`: Wall-clock timeout at the job boundary.
+
+### Alerting
+
+- Alert on `status: "failed"` with `retryClassification: "retryable"` (e.g., `STORAGE_SCAN_ERROR`, `STORAGE_DELETE_ERROR`).
+- Alert on `status: "timed_out"` or repeated `status: "partial"` (`budget_exhausted`) runs for a tenant, which indicate quota or backlog growth.
+- Never log secrets, tokens, or artifact source contents in retention audit events.
+
+### Recovery
+
+- **Partial / Budget-Exhausted Runs**: Re-run `enforceRetention` for the affected `tenantId`; deletions are idempotent and resume from remaining artifacts.
+- **Transient Storage Failures**: Retry runs classified as `retryable` with exponential backoff; `non_retryable` failures (e.g., `INVALID_TENANT_ID`) require fixing the caller input.
+
