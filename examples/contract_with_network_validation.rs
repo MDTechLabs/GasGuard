@@ -14,6 +14,63 @@ pub struct TokenWithNetworkValidation {
     pub balances: Map<Address, u64>,
     pub is_testnet: bool,
 }
+    /// Issue #977: start the timelock of a legacy `Passed` proposal that never
+    /// had one (`eta_ledger == 0` and no queue record). Returns `true` when
+    /// started; the caller must then return `Ok` without executing.
+    fn start_missing_timelock(
+        env: &Env,
+        proposal: &mut GovernanceProposal,
+    ) -> Result<bool, GovernanceError> {
+        let delay = Self::effective_execution_delay(env);
+        if proposal.eta_ledger != 0 || delay == 0 {
+            return Ok(false);
+        }
+        let policy_key = StorageKey::ProposalTimelockPolicy(proposal.id);
+        let existing: Option<ProposalTimelockPolicy> = env.storage().persistent().get(&policy_key);
+        if existing.as_ref().is_some_and(|p| p.queued) {
+            return Ok(false);
+        }
+
+        let version = Self::timelock_policy_version(env);
+        let queued_ledger = env.ledger().sequence();
+        let eta = queued_ledger
+            .checked_add(delay)
+            .ok_or(GovernanceError::InvalidTimelock)?;
+        let (created_version, created_delay, created_veto_enabled) = match existing {
+            Some(p) => (p.created_version, p.created_delay, p.created_veto_enabled),
+            None => (version, delay, Self::veto_enabled(env)),
+        };
+        env.storage().persistent().set(
+            &policy_key,
+            &ProposalTimelockPolicy {
+                created_version,
+                created_delay,
+                created_veto_enabled,
+                queued: true,
+                queued_version: version,
+                queued_ledger,
+                applied_delay: delay,
+            },
+        );
+
+        // Issue #983: a later delay reduction must not overtake this proposal.
+        let max_scheduled: u32 = env
+            .storage()
+            .instance()
+            .get(&StorageKey::MaxScheduledEta)
+            .unwrap_or(0_u32);
+        if eta > max_scheduled {
+            env.storage()
+                .instance()
+                .set(&StorageKey::MaxScheduledEta, &eta);
+        }
+
+        proposal.eta_ledger = eta;
+        env.storage()
+            .persistent()
+            .set(&StorageKey::Proposal(proposal.id), &*proposal);
+        Ok(true)
+    }
 
 #[contractimpl]
 impl TokenWithNetworkValidation {
