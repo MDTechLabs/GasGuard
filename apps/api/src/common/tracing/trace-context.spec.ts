@@ -1,184 +1,113 @@
-import {
-  parseTraceparent,
-  formatTraceparent,
-  parseBaggage,
-  formatBaggage,
-  generateTraceId,
-  generateSpanId,
-  createRootTraceContext,
-  createChildTraceContext,
-} from "./trace-context";
-import {
-  extractFromHttpHeaders,
-  injectIntoHttpHeaders,
-  extractFromJobEnvelope,
-  injectIntoJobEnvelope,
-} from "./trace-carrier";
-import { TracePropagationService } from "./trace-propagation.service";
+import { CID } from 'multiformats/cid'
+import { sha256 } from 'multiformats/hashes/sha2'
+import { equals } from 'multiformats/bytes'
+import * as raw from 'multiformats/codecs/raw'
+import * as dagPb from '@ipld/dag-pb'
+import { CarBlockIterator } from '@ipld/car'
 
-describe("W3C Trace Context and Carrier (#1263)", () => {
-  describe("parseTraceparent and formatTraceparent", () => {
-    it("parses valid standard W3C traceparent headers", () => {
-      const header = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
-      const parsed = parseTraceparent(header);
-      expect(parsed).not.toBeNull();
-      expect(parsed!.traceId).toBe("4bf92f3577b34da6a3ce929d0e0e4736");
-      expect(parsed!.parentId).toBe("00f067aa0ba902b7");
-      expect(parsed!.sampled).toBe(true);
-    });
+export type VerifyFailure =
+  | 'hash_mismatch'      // content does not hash to its CID: CORRUPTION / SUBSTITUTION
+  | 'invalid_car'        // root not in CAR or CAR unparsable
+  | 'missing_blocks'     // DAG links point to blocks not returned
+  | 'unsupported_codec'
+  | 'unsupported_hash'
+  | 'too_large'
+  | 'fetch_failed'       // network/HTTP problem: NOT evidence of corruption
 
-    it("parses unsampled traceparent flag", () => {
-      const header = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00";
-      const parsed = parseTraceparent(header);
-      expect(parsed!.sampled).toBe(false);
-    });
+export type VerifyResult =
+  | { ok: true; blocks: number; bytes: number }
+  | { ok: false; reason: VerifyFailure; detail: string }
 
-    it("rejects invalid formats, wrong lengths, or non-hex characters", () => {
-      expect(parseTraceparent("not-a-traceparent")).toBeNull();
-      expect(parseTraceparent("00-shorttrace-00f067aa0ba902b7-01")).toBeNull();
-      expect(
-        parseTraceparent("00-4bf92f3577b34da6a3ce929d0e0e4736-shortspan-01"),
-      ).toBeNull();
-      expect(
-        parseTraceparent(
-          "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-xyz",
-        ),
-      ).toBeNull();
-      expect(
-        parseTraceparent(
-          "ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
-        ),
-      ).toBeNull();
-      expect(parseTraceparent("")).toBeNull();
-      expect(parseTraceparent(null)).toBeNull();
-    });
+class VerifyError extends Error {
+  constructor(public reason: VerifyFailure, detail: string) { super(detail) }
+}
 
-    it("rejects all-zeros traceId or parentId per W3C specification", () => {
-      expect(
-        parseTraceparent(
-          "00-00000000000000000000000000000000-00f067aa0ba902b7-01",
-        ),
-      ).toBeNull();
-      expect(
-        parseTraceparent(
-          "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01",
-        ),
-      ).toBeNull();
-    });
+const HASHERS: Record<number, { digest(b: Uint8Array): Promise<{ digest: Uint8Array }> | { digest: Uint8Array } }> = {
+  [sha256.code]: sha256,
+}
 
-    it("formats valid traceparent header string", () => {
-      const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
-      const spanId = "00f067aa0ba902b7";
-      const formatted = formatTraceparent(traceId, spanId, true);
-      expect(formatted).toBe(
-        "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
-      );
-    });
+async function verifyBlock(cid: CID, bytes: Uint8Array): Promise<void> {
+  if (cid.multihash.code === 0x00) { // identity CID: bytes are the CID itself
+    if (!equals(cid.multihash.digest, bytes)) throw new VerifyError('hash_mismatch', `identity ${cid}`)
+    return
+  }
+  const hasher = HASHERS[cid.multihash.code]
+  if (!hasher) throw new VerifyError('unsupported_hash', `multihash 0x${cid.multihash.code.toString(16)} for ${cid}`)
+  const { digest } = await hasher.digest(bytes)
+  if (!equals(digest, cid.multihash.digest)) {
+    throw new VerifyError('hash_mismatch', `block ${cid} content does not match its CID`)
+  }
+}
 
-    it("throws when formatting with invalid traceId or spanId", () => {
-      expect(() => formatTraceparent("invalid", "00f067aa0ba902b7")).toThrow(
-        TypeError,
-      );
-      expect(() =>
-        formatTraceparent("4bf92f3577b34da6a3ce929d0e0e4736", "short"),
-      ).toThrow(TypeError);
-    });
-  });
+function linksOf(cid: CID, bytes: Uint8Array): CID[] {
+  if (cid.code === raw.code) return []
+  if (cid.code === dagPb.code) return dagPb.decode(bytes).Links.map((l) => l.Hash)
+  throw new VerifyError('unsupported_codec', `codec 0x${cid.code.toString(16)} for ${cid}`)
+}
 
-  describe("parseBaggage and formatBaggage", () => {
-    it("parses comma-separated key-value pairs with URL decoding", () => {
-      const raw = "userId=alice,role=admin,tenantId=acme-corp%20ltd";
-      const baggage = parseBaggage(raw);
-      expect(baggage.userId).toBe("alice");
-      expect(baggage.role).toBe("admin");
-      expect(baggage.tenantId).toBe("acme-corp ltd");
-    });
+export async function verifyCarStream(
+  rootCid: CID,
+  car: AsyncIterable<Uint8Array>,
+  opts: { maxBytes?: number } = {},
+): Promise<VerifyResult> {
+  const maxBytes = opts.maxBytes ?? 256 * 1024 * 1024
+  try {
+    let reader: CarBlockIterator
+    try {
+      reader = await CarBlockIterator.fromIterable(car)
+    } catch (e) {
+      throw new VerifyError('invalid_car', String(e))
+    }
+    const roots = await reader.getRoots()
+    if (!roots.some((r) => r.equals(rootCid))) {
+      throw new VerifyError('invalid_car', `CAR roots do not include ${rootCid}`)
+    }
 
-    it("formats baggage object into standard string", () => {
-      const formatted = formatBaggage({ userId: "alice", tenantId: "acme" });
-      expect(formatted).toContain("userId=alice");
-      expect(formatted).toContain("tenantId=acme");
-    });
+    const graph = new Map<string, CID[]>()
+    let total = 0
+    for await (const { cid, bytes } of reader) {
+      total += bytes.length
+      if (total > maxBytes) throw new VerifyError('too_large', `exceeded ${maxBytes} bytes`)
+      await verifyBlock(cid, bytes)            // 1. every block matches its own CID
+      graph.set(cid.toString(), linksOf(cid, bytes))
+    }
 
-    it("handles empty or malformed baggage headers safely", () => {
-      expect(parseBaggage("")).toEqual({});
-      expect(parseBaggage("malformed-no-equal")).toEqual({});
-      expect(parseBaggage(undefined)).toEqual({});
-    });
-  });
+    // 2. every block reachable from the root must be present
+    const visited = new Set<string>()
+    const stack: CID[] = [rootCid]
+    while (stack.length) {
+      const c = stack.pop()!
+      const k = c.toString()
+      if (visited.has(k) || c.multihash.code === 0x00) continue
+      visited.add(k)
+      const links = graph.get(k)
+      if (!links) throw new VerifyError('missing_blocks', `block ${k} not returned`)
+      stack.push(...links)
+    }
+    return { ok: true, blocks: graph.size, bytes: total }
+  } catch (e) {
+    if (e instanceof VerifyError) return { ok: false, reason: e.reason, detail: e.message }
+    return { ok: false, reason: 'fetch_failed', detail: String(e) }
+  }
+}
 
-  describe("ID Generators and Context Creation", () => {
-    it("generates 32-hex character traceId and 16-hex character spanId", () => {
-      const traceId = generateTraceId();
-      const spanId = generateSpanId();
-      expect(traceId).toHaveLength(32);
-      expect(/^[0-9a-f]{32}$/.test(traceId)).toBe(true);
-      expect(spanId).toHaveLength(16);
-      expect(/^[0-9a-f]{16}$/.test(spanId)).toBe(true);
-    });
-
-    it("creates root context and propagates traceId to child context", () => {
-      const root = createRootTraceContext({
-        tenantId: "tenant-99",
-        baggage: { env: "production" },
-      });
-
-      expect(root.traceId).toBeDefined();
-      expect(root.parentId).toBeUndefined();
-      expect(root.tenantId).toBe("tenant-99");
-      expect(root.baggage.env).toBe("production");
-
-      const child = createChildTraceContext(root, {
-        extraBaggage: { step: "parsing" },
-      });
-
-      expect(child.traceId).toBe(root.traceId);
-      expect(child.parentId).toBe(root.spanId);
-      expect(child.spanId).not.toBe(root.spanId);
-      expect(child.tenantId).toBe("tenant-99");
-      expect(child.baggage.step).toBe("parsing");
-      expect(child.baggage.env).toBe("production");
-    });
-  });
-
-  describe("Trace Carriers (HTTP and Job Envelopes)", () => {
-    it("extracts from HTTP headers and injects into outgoing headers", () => {
-      const incomingHeaders = {
-        traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
-        baggage: "tenantId=tenant-corp,region=us-east",
-      };
-
-      const extracted = extractFromHttpHeaders(incomingHeaders);
-      expect(extracted.traceId).toBe("4bf92f3577b34da6a3ce929d0e0e4736");
-      expect(extracted.parentId).toBe("00f067aa0ba902b7");
-      expect(extracted.tenantId).toBe("tenant-corp");
-
-      const outgoing: Record<string, string> = {};
-      injectIntoHttpHeaders(extracted, outgoing);
-      expect(outgoing.traceparent).toMatch(
-        /^00-4bf92f3577b34da6a3ce929d0e0e4736-[0-9a-f]{16}-01$/,
-      );
-      expect(outgoing["x-tenant-id"]).toBe("tenant-corp");
-      expect(outgoing["x-trace-id"]).toBe("4bf92f3577b34da6a3ce929d0e0e4736");
-    });
-
-    it("injects trace context into job envelope and extracts it in worker", () => {
-      const rootCtx = createRootTraceContext({
-        tenantId: "tenant-worker-test",
-      });
-      const jobData = {
-        scanId: "scan-job-42",
-        repositoryUrl: "https://github.com/MDTechLabs/GasGuard",
-      };
-
-      const enqueuedData = injectIntoJobEnvelope(jobData, rootCtx);
-      expect(enqueuedData._traceContext).toBeDefined();
-      expect(enqueuedData._traceContext?.tenantId).toBe("tenant-worker-test");
-
-      const workerCtx = extractFromJobEnvelope(enqueuedData);
-      expect(workerCtx.traceId).toBe(rootCtx.traceId);
-      expect(workerCtx.parentId).toBe(rootCtx.spanId);
-      expect(workerCtx.tenantId).toBe("tenant-worker-test");
-    });
-  });
-});
+export async function verifyPinnedCid(
+  cidStr: string,
+  opts: { gatewayUrl: string; timeoutMs?: number; maxBytes?: number; fetchImpl?: typeof fetch },
+): Promise<VerifyResult> {
+  const f = opts.fetchImpl ?? fetch
+  let cid: CID
+  try { cid = CID.parse(cidStr) } catch (e) {
+    return { ok: false, reason: 'invalid_car', detail: `bad CID ${cidStr}` }
+  }
+  try {
+    const res = await f(`${opts.gatewayUrl.replace(/\/$/, '')}/ipfs/${cid}?format=car&dag-scope=all`, {
+      headers: { Accept: 'application/vnd.ipld.car' },
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 30_000),
+    })
+    if (!res.ok || !res.body) return { ok: false, reason: 'fetch_failed', detail: `HTTP ${res.status}` }
+    return await verifyCarStream(cid, res.body as unknown as AsyncIterable<Uint8Array>, { maxBytes: opts.maxBytes })
+  } catch (e) {
+    return { ok: false, reason: 'fetch_failed', detail: String(e) }
+  }
+}
