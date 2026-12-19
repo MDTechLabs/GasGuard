@@ -29,6 +29,11 @@ const REMEDIATION: Record<string, string> = {
   'unterminated-contract': 'Close the contract body with a matching brace.',
   'inconsistent-linearization': 'Reorder the base list so it follows Solidity C3 linearization (most base-like first).',
   'unsupported-compiler': 'Use `pragma solidity` 0.6.0 or later, or compile with a newer solc before analysis.',
+  'unsupported-field-type': 'Use value types, mappings, string, bytes or dynamic arrays in the struct, or document its layout by hand.',
+  'unterminated-struct': 'Close the struct body with a matching brace.',
+  'assembly-slot-assignment': 'Review the assembly by hand; the slot it selects is not interpreted.',
+  'library-state-variable': 'Remove the variable or mark it constant; libraries cannot hold state.',
+  'ambiguous-contract-name': 'Rename one of the contracts, or analyze the units in separate runs.',
   'unresolved-base': 'Add the source unit that defines this base to the analysis, or vendor the dependency.',
 };
 
