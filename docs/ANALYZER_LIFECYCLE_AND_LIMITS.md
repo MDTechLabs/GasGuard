@@ -78,6 +78,22 @@ that properly needs worker isolation, which is a larger change.
 
 ---
 
+## Deterministic Rule Timeout Classification (#1559)
+
+`RuleExecutionIsolator` (`apps/api/src/rules/rule-execution-isolation.ts`) classifies individual rule outcomes deterministically:
+
+- `soft_timeout` (`reason: "budget_exceeded"`, `retryClassification: "non_retryable"`): Rule settled, but `durationMs > budgetMs`.
+- `hard_timeout` (`reason: "hard_timeout"`, `retryClassification: "retryable"`): Rule did not settle within `hardTimeoutMs`; retried up to `maxRetries` without duplicating findings.
+- `cancelled` (`reason: "cancelled"`, `retryClassification: "cancelled"`): `AbortSignal` aborted execution.
+
+### Alerting & Recovery
+
+- Alert on repeated `hard_timeout` events for a `ruleId` or `correlationId` (may indicate pathological input or infinite loop).
+- `soft_timeout` is non-retryable; inspect rule complexity or adjust `budgetMs` if justified.
+
+
+---
+
 ## Rule deprecation lifecycle
 
 ### The problem
