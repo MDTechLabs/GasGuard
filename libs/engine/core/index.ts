@@ -21,6 +21,9 @@ export { AnalyzerRegistry } from "./analyzer-registry";
 export * from "./analyzer-timeout";
 export * from "./analyzer-runner";
 
+// Partial analysis result recovery (#1560)
+export * from "./partial-recovery";
+
 // Rule deprecation lifecycle (#1024)
 export * from "./rule-lifecycle";
 

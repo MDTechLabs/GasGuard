@@ -183,3 +183,32 @@ is a decision rather than an accident.
 `renderMatrixMarkdown` is deterministic — analyzers and languages are sorted
 and the timestamp is excluded — so a generated doc committed to the repo does
 not churn on every run.
+
+---
+
+## Partial analysis result recovery (#1560)
+
+### Behaviour
+
+`runRulesWithRecovery` in `libs/engine/core/partial-recovery.ts` isolates
+individual rules during an analysis run:
+
+- **Noncritical rule failure**: records a sanitized `RuleRecoveryDiagnostic`,
+  sets `incomplete: true`, and continues executing remaining rules so partial
+  findings are preserved.
+- **Critical rule failure**: sets `criticalFailure: true` and `incomplete: true`,
+  and halts subsequent rules so security-critical failures are never masked.
+- **Resource bounds**: enforces `ruleTimeoutMs`, `maxFindingsPerRule`,
+  `maxTotalFindings`, and `maxRetries`.
+- **Retry & Deduplication**: only `timeout` and `infrastructure` failures are
+  classified as `retryable`; `deduplicateFindings` prevents duplicate findings
+  across retries.
+- **Sanitization**: `sanitizeDiagnosticMessage` redacts tokens, keys, and
+  credentials from diagnostic messages by default.
+
+### Alerting and Recovery
+
+- Alert when `incomplete: true` rate spikes or `criticalFailure: true` occurs.
+- Inspect `diagnostics[].kind` (`timeout`, `infrastructure`, `malformed_input`,
+  `cancelled`, `error`) and `correlationId` to triage.
+
