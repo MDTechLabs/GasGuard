@@ -20,6 +20,7 @@ import { detectTimelockUpgradeBypass } from "./timelock-upgrade-bypass-detector"
 import { detectBeaconProxyHazards } from "./beacon-proxy-hazard-detector";
 import { detectTokenTransferWrapperReturns } from "./token-transfer-wrapper-detector";
 import { detectUnsafeErc721SafeTransferCallbacks } from "./erc721-safe-transfer-callback-detector";
+import { detectSpotPriceCollateralDependence } from "./spot-price-collateral-detector";
 import {
   SECURITY_DETECTOR_RULES,
   runSecurityDetectors,
@@ -428,6 +429,17 @@ export class SolidityAnalyzer extends BaseAnalyzer implements Analyzer {
       enabled: true,
       tags: ["security", "erc721", "callback", "reentrancy"],
       documentationUrl: "https://docs.gasguard.dev/rules/sol-030",
+    },
+    {
+      id: "sol-031",
+      name: "Spot-Price Dependence in Collateral-Sensitive Operations",
+      description:
+        "Detects collateral valuation, borrowing, liquidation, and vault share pricing flows that rely on flash-loan-manipulable spot prices (AMM reserves, slot0, pool balances, or instant DEX quotes) without TWAP or oracle deviation guards",
+      severity: Severity.CRITICAL,
+      category: "security",
+      enabled: true,
+      tags: ["security", "oracle", "spot-price", "flash-loan", "collateral"],
+      documentationUrl: "https://docs.gasguard.dev/rules/sol-031",
     },
     {
       id: SIGNATURE_SECURITY_RULES.CACHED_DOMAIN_SEPARATOR,
@@ -1260,6 +1272,53 @@ export class SolidityAnalyzer extends BaseAnalyzer implements Analyzer {
                 "ERC-721 safe transfers and direct receiver callbacks can execute external contract code before state effects complete or without collection authentication.",
               limitation:
                 "Source-pattern analysis: callback receivers and transfer call paths are recognized lexically and do not model imported implementations or indirect calls.",
+            },
+          })),
+        );
+      }
+
+      // Rule: sol-031 - Spot-price dependence in collateral-sensitive operations
+      if (this.isRuleEnabled("sol-031", config)) {
+        const detection = detectSpotPriceCollateralDependence(code);
+        errors.push(
+          ...detection.diagnostics.map((message) => ({
+            file: filePath,
+            message,
+          })),
+        );
+        findings.push(
+          ...detection.findings.map((finding) => ({
+            ruleId: "sol-031",
+            message: `${finding.functionName}: collateral-sensitive ${finding.operation} depends on manipulable spot price via '${finding.callSite}' (${finding.kind})`,
+            severity: this.getRuleSeverity("sol-031", config),
+            location: {
+              file: filePath,
+              startLine: finding.line,
+              endLine: finding.line,
+              startColumn: finding.startColumn,
+              endColumn: finding.endColumn,
+            },
+            suggestedFix: {
+              description:
+                "Replace spot-price reads with a manipulation-resistant oracle (e.g., Chainlink latestRoundData with staleness/bounds checks or Uniswap V3 TWAP via observe()), or enforce a strict deviation bound against a reference oracle.",
+              codeSnippet:
+                "(, int256 answer, , uint256 updatedAt, ) = priceFeed.latestRoundData();\nrequire(answer > 0 && block.timestamp - updatedAt <= MAX_STALENESS, 'stale oracle');",
+              documentationUrl:
+                "https://docs.gasguard.dev/rules/sol-031",
+            },
+            metadata: {
+              kind: finding.kind,
+              operation: finding.operation,
+              functionName: finding.functionName,
+              callSite: finding.callSite,
+              triggeringPath: finding.triggeringPath,
+              affectedStateOrCall: finding.affectedStateOrCall,
+              confidence: finding.confidence,
+              confidenceEvidence: finding.evidence,
+              severityRationale:
+                "Flash-loan-manipulable spot prices in collateral valuation, borrowing, liquidation, or share pricing allow attackers to inflate collateral or trigger unfair liquidations in a single transaction.",
+              limitation:
+                "Source-pattern analysis: spot-price sources and same-file/inherited helper calls are recognized lexically; external imported oracle contracts or library implementations not present in the analyzed source are not resolved and must be verified separately.",
             },
           })),
         );
