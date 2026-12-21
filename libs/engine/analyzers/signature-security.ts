@@ -5,6 +5,10 @@ export const SIGNATURE_SECURITY_RULES = {
   INCOMPLETE_STRUCT_HASH: "sol-020",
   WEAK_MESSAGE_SIGNING: "sol-021",
   ERC1271_COMPATIBILITY: "sol-022",
+  ERC1271_FALLBACK: "sol-031",
+  CROSS_INSTANCE_PERMIT: "sol-032",
+  NONCE_REUSE: "sol-033",
+  EARLY_DEADLINE_CHECK: "sol-034",
 } as const;
 
 export type ExpectedSignerType = "eoa" | "contract";
@@ -82,9 +86,49 @@ export function analyzeSignatureSecurity(
     ...(expectedSignerTypes.includes("contract")
       ? findErc1271Issues(uncommented, functions)
       : []),
+    ...findProtocolAuthorizationIssues(uncommented, functions),
   ];
 
   return { findings };
+}
+
+/** Conservative source-evidence checks for replay domains and authorization ordering. */
+function findProtocolAuthorizationIssues(source: string, functions: FunctionBody[]): SignatureSecurityFinding[] {
+  const findings: SignatureSecurityFinding[] = [];
+  for (const fn of functions) {
+    const permit = /\b(?:permit|authorize|authorization)\w*\b/i.test(fn.name + " " + fn.text);
+    const typed = /\b(?:ecrecover|recover|isValidSignature)\s*\(/i.test(fn.text);
+    if (permit && /\b(?:isValidSignature|IERC1271)\b/.test(fn.text) &&
+        !/(?:0x1626ba7e|0x20c13b0b|0x1626\w{4})/i.test(fn.text)) {
+      findings.push(makeFinding({ source, index: fn.bodyStart, ruleId: SIGNATURE_SECURITY_RULES.ERC1271_FALLBACK,
+        severity: Severity.HIGH, message: "ERC-1271 validation is present but its return value is not visibly checked against a supported magic value.",
+        suggestedFix: "Require the ERC-1271 magic return value (0x1626ba7e) and reject reverts, malformed return data, and all other values.", confidence: "medium",
+        evidence: ["The authorization path calls an ERC-1271 validator.", "No recognized ERC-1271 magic value appears in that function; indirect helper validation is not resolved." ] }));
+    }
+    if (permit && typed && /\b(?:DOMAIN_SEPARATOR|domainSeparator|hashTypedData)\b/.test(fn.text) &&
+        !/\b(?:verifyingContract|address\s*\(\s*this\s*\))\b/.test(fn.text)) {
+      findings.push(makeFinding({ source, index: fn.bodyStart, ruleId: SIGNATURE_SECURITY_RULES.CROSS_INSTANCE_PERMIT,
+        severity: Severity.HIGH, message: "Permit authorization uses a typed-data domain with no visible verifying-contract binding, allowing signatures to be reusable across instances.",
+        suggestedFix: "Include the verifying contract address in the EIP-712 domain and verify the domain separator for the current contract.", confidence: "medium",
+        evidence: ["A permit/authorization path hashes typed data.", "No verifyingContract or address(this) binding is visible in the same function; inherited and helper implementations are not resolved." ] }));
+    }
+    if (permit && typed && /\bnonce\w*\s*\[/.test(fn.text)) {
+      const nonceField = fn.text.match(/\b(\w*nonce\w*)\s*\[/i)?.[1];
+      const peers = nonceField ? functions.filter(other => other !== fn && /\b(?:ecrecover|recover|isValidSignature)\s*\(/i.test(other.text) && new RegExp(`\\b${escapeRegExp(nonceField)}\\s*\\[`).test(other.text)) : [];
+      if (peers.length) findings.push(makeFinding({ source, index: fn.bodyStart, ruleId: SIGNATURE_SECURITY_RULES.NONCE_REUSE,
+        severity: Severity.HIGH, message: `Nonce state '${nonceField}' is consumed by multiple independent authorization functions.`,
+        suggestedFix: "Use flow-specific nonce namespaces (or a shared digest replay map) and ensure each authorization flow consumes the nonce atomically.", confidence: "medium",
+        evidence: [`The nonce mapping '${nonceField}' and signature recovery occur in ${fn.name}.`, `At least one other signature-verifying function accesses the same mapping: ${peers.map(p => p.name).join(", ")}.` ] }));
+    }
+    const deadline = /\b(?:require|assert)\s*\([^;]*\b(?:deadline|expiry|expiration)\b/i.exec(fn.text);
+    const mutation = /(?:\b\w+\s*\[[^\]]+\]\s*=|\b(?:transfer|call|delegatecall|safeTransfer)\s*\()/i.exec(fn.text);
+    if (deadline && mutation && mutation.index < deadline.index) findings.push(makeFinding({ source, index: fn.bodyStart + mutation.index,
+      ruleId: SIGNATURE_SECURITY_RULES.EARLY_DEADLINE_CHECK, severity: Severity.HIGH,
+      message: "A state mutation or external call occurs before the visible deadline/expiry guard.",
+      suggestedFix: "Validate the deadline before external calls and state effects, using the intended inclusive/exclusive boundary explicitly.", confidence: "medium",
+      evidence: ["A recognized state write or external call precedes a require/assert referencing deadline, expiry, or expiration.", "Control flow through helper functions and modifiers is not resolved." ] }));
+  }
+  return findings;
 }
 
 function unsupportedPragma(source: string): string | undefined {
