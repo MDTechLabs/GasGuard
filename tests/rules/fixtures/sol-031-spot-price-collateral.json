@@ -1,0 +1,35 @@
+{
+  "ruleId": "sol-031",
+  "expectedFindings": [
+    {
+      "kind": "amm-reserve-spot-price",
+      "operation": "borrow",
+      "functionName": "borrow",
+      "line": 32
+    },
+    {
+      "kind": "uniswap-v3-slot0-spot-price",
+      "operation": "liquidation",
+      "functionName": "liquidate",
+      "line": 47
+    },
+    {
+      "kind": "pool-balance-spot-price",
+      "operation": "collateral-withdraw",
+      "functionName": "withdrawCollateral",
+      "line": 64
+    },
+    {
+      "kind": "dex-quote-spot-price",
+      "operation": "vault-share-pricing",
+      "functionName": "convertToShares",
+      "line": 79
+    },
+    {
+      "kind": "amm-reserve-spot-price",
+      "operation": "borrow",
+      "functionName": "openPosition",
+      "line": 100
+    }
+  ]
+}
