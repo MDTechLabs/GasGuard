@@ -477,6 +477,10 @@ export class SolidityAnalyzer extends BaseAnalyzer implements Analyzer {
       documentationUrl:
         "https://docs.gasguard.dev/rules/signature-authorization",
     },
+    { id: SIGNATURE_SECURITY_RULES.ERC1271_FALLBACK, name: "Unchecked ERC-1271 Validation Fallback", description: "Detects contract-signature authorization paths without a visible ERC-1271 magic-value check.", severity: Severity.HIGH, category: "security", enabled: true, tags: ["security", "erc-1271", "signatures"], documentationUrl: "https://docs.gasguard.dev/rules/sol-031" },
+    { id: SIGNATURE_SECURITY_RULES.CROSS_INSTANCE_PERMIT, name: "Cross-Instance Permit Replay", description: "Detects typed permit paths without a visible verifying-contract domain binding.", severity: Severity.HIGH, category: "security", enabled: true, tags: ["security", "eip712", "permit", "replay"], documentationUrl: "https://docs.gasguard.dev/rules/sol-032" },
+    { id: SIGNATURE_SECURITY_RULES.NONCE_REUSE, name: "Nonce Reuse Across Authorization Flows", description: "Detects signature-verifying authorization functions that consume the same nonce mapping.", severity: Severity.HIGH, category: "security", enabled: true, tags: ["security", "nonce", "signatures", "replay"], documentationUrl: "https://docs.gasguard.dev/rules/sol-033" },
+    { id: SIGNATURE_SECURITY_RULES.EARLY_DEADLINE_CHECK, name: "Deadline Guard After State Effects", description: "Detects visible state writes or external calls before deadline guards.", severity: Severity.HIGH, category: "security", enabled: true, tags: ["security", "deadline", "state-ordering"], documentationUrl: "https://docs.gasguard.dev/rules/sol-034" },
   ];
 
   getName(): string;
