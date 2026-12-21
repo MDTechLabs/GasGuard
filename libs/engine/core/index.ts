@@ -54,3 +54,6 @@ export * from "./rule-accuracy-report";
 
 // AST parser fallback strategy
 export * from "./ast-parser-fallback";
+
+// Standard JSON compiler input normalization (#1509)
+export * from "./standard-json-input";
