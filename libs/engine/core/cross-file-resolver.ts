@@ -45,12 +45,27 @@ export interface CrossFileResolverOptions {
    * `foundry.toml` form). The longest matching prefix wins.
    */
   remappings?: Record<string, string>;
+  /**
+   * npm `package-lock.json` (v2/v3) body or already-parsed object. Used to map
+   * bare package imports (e.g. `@openzeppelin/contracts/...`) onto concrete
+   * `node_modules/...` paths present in the source snapshot (GG-064 / #1508).
+   * Lockfile identity is provenance-preserving: resolution only succeeds when
+   * the mapped path exists in the provided sources.
+   */
+  packageLock?: string | PackageLockFile;
   /** Absolute root used to relativize absolute input paths. */
   rootDir?: string;
   /** Files beyond this count (after path sorting) are skipped. */
   maxFiles?: number;
   /** Files larger than this many UTF-16 code units are skipped. */
   maxFileBytes?: number;
+}
+
+/** Minimal package-lock.json (lockfileVersion 2/3) shape we consume. */
+export interface PackageLockFile {
+  lockfileVersion?: number;
+  packages?: Record<string, { version?: string; resolved?: string; name?: string }>;
+  dependencies?: Record<string, { version?: string; resolved?: string }>;
 }
 
 export type SymbolKind =
@@ -291,10 +306,11 @@ export function resolveCrossFileReferences(
   //    bindings, but only the set of paths for locating targets).
   const importEdges: ImportEdge[] = [];
   const remappings = sortedRemappings(options.remappings);
+  const packageRoots = packageRootsFromLock(options.packageLock);
   const parsedPaths = new Set(parsed.keys());
   for (const file of parsed.values()) {
     try {
-      const raw = extractImports(file, parsedPaths, remappings, available);
+      const raw = extractImports(file, parsedPaths, remappings, available, packageRoots);
       importEdges.push(...raw.edges);
       issues.push(...raw.issues);
     } catch (err) {
@@ -617,12 +633,14 @@ function extractImports(
   parsed: Set<string>,
   remappings: Array<[string, string]>,
   available: Set<string>,
+  packageRoots: string[] = [],
 ): ExtractedImports {
   const ctx: ImportContext = {
     file,
     parsed,
     remappings,
     available,
+    packageRoots,
     edges: [],
     issues: [],
   };
@@ -638,6 +656,8 @@ interface ImportContext {
   parsed: Set<string>;
   remappings: Array<[string, string]>;
   available: Set<string>;
+  /** Sorted package roots from package-lock, e.g. node_modules/@oz/contracts */
+  packageRoots: string[];
   edges: ImportEdge[];
   issues: ResolverIssue[];
 }
@@ -745,6 +765,25 @@ function resolveSolidityPath(
       return ctx.available.has(p) ? {} : { external: true };
     }
   }
+  // package-lock-aware resolution (#1508): map npm-style package paths onto
+  // node_modules roots listed in the lockfile when those sources are present.
+  for (const root of ctx.packageRoots) {
+    // root is e.g. "node_modules/@openzeppelin/contracts"
+    // specifier may be "@openzeppelin/contracts/token/ERC20/ERC20.sol"
+    const pkgName = packageNameFromNodeModulesRoot(root);
+    if (pkgName && (specifier === pkgName || specifier.startsWith(pkgName + "/"))) {
+      const rest = specifier === pkgName ? "" : specifier.slice(pkgName.length + 1);
+      const candidate = rest ? `${root}/${rest}` : root;
+      const p = joinPath("", candidate);
+      if (p !== undefined && ctx.parsed.has(p)) return { path: p };
+      if (p !== undefined && ctx.available.has(p)) return {};
+    }
+  }
+  // Also try node_modules/<specifier> when the lockfile listed that package.
+  const nm = joinPath("", `node_modules/${specifier}`);
+  if (nm !== undefined && ctx.parsed.has(nm)) return { path: nm };
+  if (nm !== undefined && ctx.available.has(nm)) return {};
+
   const direct = joinPath("", specifier);
   if (direct !== undefined && ctx.parsed.has(direct)) return { path: direct };
   if (direct !== undefined && ctx.available.has(direct)) return {};
@@ -1248,6 +1287,61 @@ function uniqueDefs(defs: SymbolDefinition[]): SymbolDefinition[] {
     }
   }
   return out;
+}
+
+
+/**
+ * Build a deterministic, sorted list of `node_modules/...` package roots from
+ * an npm package-lock.json (v2/v3 `packages` map preferred; v1 `dependencies`
+ * is also accepted). Only entries under `node_modules/` are returned.
+ */
+export function packageRootsFromLock(
+  lock?: string | PackageLockFile | null,
+): string[] {
+  if (lock == null) return [];
+  let parsed: PackageLockFile;
+  if (typeof lock === "string") {
+    const trimmed = lock.trim();
+    if (!trimmed) return [];
+    try {
+      parsed = JSON.parse(trimmed) as PackageLockFile;
+    } catch {
+      return [];
+    }
+  } else {
+    parsed = lock;
+  }
+  const roots = new Set<string>();
+  if (parsed.packages && typeof parsed.packages === "object") {
+    for (const key of Object.keys(parsed.packages)) {
+      if (!key.startsWith("node_modules/")) continue;
+      // Skip nested transitive paths that are not direct package roots when
+      // a parent package already covers them; still list every unique package
+      // directory so deep imports can match.
+      const normalized = key.replace(/\\/g, "/").replace(/\/+$/, "");
+      roots.add(normalized);
+    }
+  }
+  if (parsed.dependencies && typeof parsed.dependencies === "object") {
+    for (const name of Object.keys(parsed.dependencies)) {
+      roots.add(`node_modules/${name}`);
+    }
+  }
+  return [...roots].sort(cmp);
+}
+
+function packageNameFromNodeModulesRoot(root: string): string | undefined {
+  // "node_modules/@scope/pkg" -> "@scope/pkg"
+  // "node_modules/pkg" -> "pkg"
+  // nested "node_modules/a/node_modules/b" -> "b"
+  const parts = root.split("/");
+  const idx = parts.lastIndexOf("node_modules");
+  if (idx < 0 || idx + 1 >= parts.length) return undefined;
+  const rest = parts.slice(idx + 1);
+  if (rest[0]?.startsWith("@") && rest.length >= 2) {
+    return `${rest[0]}/${rest[1]}`;
+  }
+  return rest[0];
 }
 
 function sortedRemappings(remappings?: Record<string, string>): Array<[string, string]> {

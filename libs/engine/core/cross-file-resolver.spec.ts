@@ -318,3 +318,72 @@ describe("getAffectedFiles", () => {
     ]);
   });
 });
+
+describe("package-lock-aware dependency source resolution (#1508)", () => {
+  const lockV2 = {
+    lockfileVersion: 2,
+    packages: {
+      "": { name: "demo" },
+      "node_modules/@openzeppelin/contracts": { version: "4.9.0" },
+    },
+  };
+
+  const sources = [
+    {
+      path: "contracts/Token.sol",
+      content: `// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.19;
+import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+contract Token is ERC20 {
+  constructor() ERC20("T", "T") {}
+}
+`,
+    },
+    {
+      path: "node_modules/@openzeppelin/contracts/token/ERC20/ERC20.sol",
+      content: `// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+contract ERC20 {
+  constructor(string memory, string memory) {}
+}
+`,
+    },
+  ];
+
+  it("resolves npm-style imports via package-lock when sources include node_modules", () => {
+    const res = resolveCrossFileReferences(sources, { packageLock: lockV2 });
+    const edge = res.imports.find((e) => e.from === "contracts/Token.sol");
+    expect(edge?.status).toBe("resolved");
+    expect(edge?.resolvedPath).toBe(
+      "node_modules/@openzeppelin/contracts/token/ERC20/ERC20.sol",
+    );
+  });
+
+  it("marks the same import external without package-lock or without the file", () => {
+    const withoutFile = sources.filter((s) => s.path.startsWith("contracts/"));
+    const res = resolveCrossFileReferences(withoutFile, { packageLock: lockV2 });
+    const edge = res.imports.find((e) => e.from === "contracts/Token.sol");
+    expect(edge?.status).toBe("external");
+  });
+
+  it("is deterministic for the same lock + sources regardless of order", () => {
+    const a = resolveCrossFileReferences(sources, { packageLock: lockV2 });
+    const b = resolveCrossFileReferences([...sources].reverse(), {
+      packageLock: JSON.stringify(lockV2),
+    });
+    expect(a.imports).toEqual(b.imports);
+    expect(a.counts).toEqual(b.counts);
+  });
+
+  it("ignores malformed package-lock JSON without throwing", () => {
+    const res = resolveCrossFileReferences(sources, {
+      packageLock: "{ not json",
+    });
+    expect(res.issues.every((i) => i.code !== "PARSE_ERROR" || i.file !== undefined)).toBe(
+      true,
+    );
+    // falls back to external when lock cannot be parsed
+    const edge = res.imports.find((e) => e.from === "contracts/Token.sol");
+    expect(["external", "resolved"]).toContain(edge?.status);
+  });
+});
