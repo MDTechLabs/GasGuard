@@ -53,3 +53,6 @@ export function detectUnsafeOracleBounds(code: string): DetectorResult {
     "oracle answer is consumed without validating bounds or sentinel values",
     "Reject non-positive answers and values outside the configured min/max bounds.");
 }
+
+/** #1498: TWAP observation-window manipulation exposure. */
+export { detectTwapObservationWindowManipulation, RULE_ID as TWAP_RULE_ID } from "./detect-twap-observation-window-manipulation";
