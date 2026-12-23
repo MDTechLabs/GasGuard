@@ -9,6 +9,10 @@ export const SIGNATURE_SECURITY_RULES = {
   CROSS_INSTANCE_PERMIT: "sol-032",
   NONCE_REUSE: "sol-033",
   EARLY_DEADLINE_CHECK: "sol-034",
+  NONCE_DESYNCHRONIZATION: "sol-038",
+  TX_ORIGIN_AUTH: "sol-039",
+  PUBLIC_LIBRARY_AUTH: "sol-040",
+  CALLBACK_AUTH: "sol-041",
 } as const;
 
 export type ExpectedSignerType = "eoa" | "contract";
@@ -87,9 +91,47 @@ export function analyzeSignatureSecurity(
       ? findErc1271Issues(uncommented, functions)
       : []),
     ...findProtocolAuthorizationIssues(uncommented, functions),
+    ...findCallerAndNonceIssues(uncommented, functions),
   ];
 
   return { findings };
+}
+
+function findCallerAndNonceIssues(source: string, functions: FunctionBody[]): SignatureSecurityFinding[] {
+  const findings: SignatureSecurityFinding[] = [];
+  for (const fn of functions) {
+    const header = source.slice(fn.start, fn.bodyStart);
+    const auth = /\b(?:require|assert)\s*\(/i.test(fn.text) && /\b(?:owner|admin|authorized|auth|signer)\b/i.test(fn.text);
+    if (auth && /\btx\s*\.\s*origin\b/.test(fn.text) && /\.(?:call|delegatecall|transfer|send)\s*\(/.test(fn.text)) {
+      findings.push(makeFinding({ source, index: fn.bodyStart, ruleId: SIGNATURE_SECURITY_RULES.TX_ORIGIN_AUTH,
+        severity: Severity.HIGH, message: "Authorization relies on tx.origin in a function that also crosses an external-call boundary.",
+        suggestedFix: "Authorize msg.sender or an explicit role/signature, and validate the intended calling contract at each trust boundary.", confidence: "high",
+        evidence: ["The same function uses tx.origin in an authorization expression and performs an external call.", "Indirect calls through helpers and inherited modifiers are not resolved." ] }));
+    }
+    if (/\bfunction\s+\w+\s*\([^)]*\)[^{;]*\bpublic\b/.test(header) && /\b(?:onlyOwner|onlyAdmin|require\s*\(.*(?:msg\.sender|owner|admin))/.test(header + fn.text) && /\b(?:sstore|\w+\s*\[[^\]]+\]\s*=|\w+\s*=)/.test(fn.text)) {
+      const libraryBefore = source.slice(0, fn.start).lastIndexOf("library ");
+      const contractBefore = source.slice(0, fn.start).lastIndexOf("contract ");
+      if (libraryBefore > contractBefore) findings.push(makeFinding({ source, index: fn.start, ruleId: SIGNATURE_SECURITY_RULES.PUBLIC_LIBRARY_AUTH,
+        severity: Severity.HIGH, message: `Public library entry point '${fn.name}' performs authorization-sensitive state changes.`,
+        suggestedFix: "Keep authorization and state-changing entry points in a contract wrapper; treat public library calls as delegatecall code and enforce caller/context invariants in the wrapper.", confidence: "medium",
+        evidence: ["A public function is lexically inside a library and contains both an authorization check and a state write.", "Library linkage, call graph, and inherited wrappers are not resolved." ] }));
+    }
+    if (/\bfunction\s+(?:onERC\w+|tokensReceived|uniswapV2Call|pancakeCall|receiveFlashLoan|executeOperation)\b/.test(source.slice(fn.start, fn.bodyStart)) && /\bmsg\s*\.\s*sender\b/.test(fn.text) && !/\b(?:initiator|trusted|callbackSender|authorizedCallback)\b/.test(fn.text)) {
+      findings.push(makeFinding({ source, index: fn.start, ruleId: SIGNATURE_SECURITY_RULES.CALLBACK_AUTH,
+        severity: Severity.HIGH, message: `Callback '${fn.name}' appears to authenticate using msg.sender without an initiator or trusted-caller check.`,
+        suggestedFix: "Validate the expected protocol contract and bind the callback to a pending operation, initiator, and unique operation identifier.", confidence: "medium",
+        evidence: ["The function name matches a recognized callback and references msg.sender.", "No recognized initiator/trusted-caller guard is visible; modifiers and helper checks are not resolved." ] }));
+    }
+    const nonce = fn.text.match(/\b(\w*nonce\w*)\s*\[/i)?.[1];
+    if (nonce && /\b(?:ecrecover|recover|isValidSignature)\s*\(/i.test(fn.text) && !new RegExp(`\\b${escapeRegExp(nonce)}\\s*\\[[^\\]]+\\]\\s*(?:\+\+|\+=|=)`).test(fn.text)) {
+      const consumer = functions.find(other => other !== fn && new RegExp(`\\b${escapeRegExp(nonce)}\\s*\\[[^\\]]+\\]\\s*(?:\+\+|\+=|=)`).test(other.text));
+      if (consumer) findings.push(makeFinding({ source, index: fn.bodyStart, ruleId: SIGNATURE_SECURITY_RULES.NONCE_DESYNCHRONIZATION,
+        severity: Severity.HIGH, message: `Signature flow '${fn.name}' reads nonce mapping '${nonce}' without visibly consuming it, while '${consumer.name}' mutates the same mapping.`,
+        suggestedFix: "Use one shared nonce-consumption routine for every authorization path and update the nonce atomically with the protected action.", confidence: "medium",
+        evidence: [`${fn.name} verifies a signature and reads ${nonce} but has no visible increment/assignment.`, `${consumer.name} mutates the same mapping; cross-contract helpers and modifiers are not resolved.` ] }));
+    }
+  }
+  return findings;
 }
 
 /** Conservative source-evidence checks for replay domains and authorization ordering. */
