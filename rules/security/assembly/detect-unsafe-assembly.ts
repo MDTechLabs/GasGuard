@@ -69,7 +69,7 @@ export function literal(expr: string): number | null {
 
 const isFreePointerRead = (expr: string) => /^mload\s*\(\s*(0x40|64|0x0*40)\s*\)$/i.test(expr.trim());
 
-function assemblyBlocks(body: string): { start: number; open: number; end: number }[] {
+export function assemblyBlocks(body: string): { start: number; open: number; end: number }[] {
   const out: { start: number; open: number; end: number }[] = [];
   const re = /\bassembly\s*(?:"[^"]*"\s*)?(?:\([^)]*\)\s*)?\{/g;
   let m: RegExpExecArray | null;
@@ -84,7 +84,7 @@ function assemblyBlocks(body: string): { start: number; open: number; end: numbe
 }
 
 /** Names bound by `let x := <expr>` / `x := <expr>` inside the block. */
-function bindings(block: string): Map<string, string[]> {
+export function bindings(block: string): Map<string, string[]> {
   const map = new Map<string, string[]>();
   const re = /(?:\blet\s+)?(?<![\w$.])([A-Za-z_$][\w$]*)\s*:=\s*/g;
   let m: RegExpExecArray | null;
