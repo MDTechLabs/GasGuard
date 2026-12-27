@@ -15,6 +15,7 @@ import { detectCrossContractReentrancy, RULE_ID as XCONTRACT_REENTRANCY } from '
 import { detectExternalCallOrdering, RULE_ID as CALL_ORDERING } from '../../../rules/security/external-calls/detect-external-call-ordering';
 import { detectAuthorityLockout, RULE_ID as OWNERSHIP_LOCKOUT } from '../../../rules/security/access-control/detect-authority-lockout';
 import { detectPauseAuthority, RULE_ID as PAUSE_AUTHORITY } from '../../../rules/security/access-control/detect-pause-authority';
+import { detectSentinelValueFlow, RULE_ID as SENTINEL_FLOW } from '../../../rules/security/dataflow/detect-sentinel-value-flow';
 
 export interface SecurityDetector {
   rule: Rule;
@@ -83,6 +84,21 @@ export const SECURITY_DETECTORS: SecurityDetector[] = [
       enabled: true,
       tags: ['security', 'access-control', 'pausable', 'emergency'],
       documentationUrl: 'https://docs.gasguard.dev/rules/solidity-authorization',
+    },
+  },
+  {
+    docsSlug: 'sentinel-value-flow',
+    run: (code, file) => detectSentinelValueFlow([{ path: file, content: code }]),
+    rule: {
+      id: SENTINEL_FLOW,
+      name: 'Sentinel Value Flow Through Storage and Control-Flow Branches',
+      description:
+        'Tracks sentinel values (0, address(0), bytes32(0), type(uint256).max, type(int256).min, delete, and sentinel constants) through storage variables and branch merges to critical sinks.',
+      severity: Severity.HIGH,
+      category: 'security',
+      enabled: true,
+      tags: ['security', 'dataflow', 'semantic', 'sentinel', 'storage'],
+      documentationUrl: 'https://docs.gasguard.dev/rules/sentinel-value-flow',
     },
   },
 ];
