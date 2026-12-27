@@ -15,6 +15,7 @@ import { detectCrossContractReentrancy, RULE_ID as XCONTRACT_REENTRANCY } from '
 import { detectExternalCallOrdering, RULE_ID as CALL_ORDERING } from '../../../rules/security/external-calls/detect-external-call-ordering';
 import { detectAuthorityLockout, RULE_ID as OWNERSHIP_LOCKOUT } from '../../../rules/security/access-control/detect-authority-lockout';
 import { detectPauseAuthority, RULE_ID as PAUSE_AUTHORITY } from '../../../rules/security/access-control/detect-pause-authority';
+import { detectUninitializedStorageRef, RULE_ID as STORAGE_REF } from '../../../rules/security/dataflow/detect-uninitialized-storage-ref';
 
 export interface SecurityDetector {
   rule: Rule;
@@ -83,6 +84,21 @@ export const SECURITY_DETECTORS: SecurityDetector[] = [
       enabled: true,
       tags: ['security', 'access-control', 'pausable', 'emergency'],
       documentationUrl: 'https://docs.gasguard.dev/rules/solidity-authorization',
+    },
+  },
+  {
+    docsSlug: 'uninitialized-storage-ref',
+    run: (code, file) => detectUninitializedStorageRef([{ path: file, content: code }]),
+    rule: {
+      id: STORAGE_REF,
+      name: 'Uninitialized or Dangling Storage References in Complex Assignments',
+      description:
+        'Detects uninitialized, branch-conditionally initialized, tuple-skipped, aliased, and dangling storage references across complex Solidity assignments.',
+      severity: Severity.HIGH,
+      category: 'security',
+      enabled: true,
+      tags: ['security', 'dataflow', 'semantic', 'storage-pointer'],
+      documentationUrl: 'https://docs.gasguard.dev/rules/uninitialized-storage-ref',
     },
   },
 ];
